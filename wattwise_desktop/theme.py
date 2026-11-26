@@ -55,6 +55,26 @@ def display_font(px, weight=QFont.Weight.DemiBold):
     return f
 
 
+# Window surfaces over the acrylic blur (MainWindow applies this on top of
+# STYLESHEET when the blur is on): translucent instead of solid.
+GLASS_TINT = (14, 14, 18, 0xC8)  # accent tint behind the window (r, g, b, alpha)
+GLASS_STYLESHEET = """
+QWidget#Root, QWidget#Page { background: transparent; }
+QFrame#NavBar { background: rgba(0, 0, 0, 0.18); }
+QFrame#Panel {
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+}
+QFrame#Inset { background: rgba(0, 0, 0, 0.28); }
+QTableView {
+    background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.09);
+    alternate-background-color: rgba(255, 255, 255, 0.02);
+}
+QHeaderView::section {
+    background: rgba(255, 255, 255, 0.03); border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+}
+"""
+
 # Only our own cards/labels are styled; native controls keep the Windows 11 style.
 STYLESHEET = f"""
 QWidget#Root, QWidget#Page {{ background: {hexs(BG)}; }}

@@ -230,7 +230,7 @@ class Segmented(QWidget):
         lay.setContentsMargins(3, 3, 3, 3)
         lay.setSpacing(2)
         self.setStyleSheet(f"""
-            Segmented {{ background: {T.INSET.name()}; border: 1px solid {T.BORDER.name()}; border-radius: 9px; }}
+            Segmented {{ background: rgba(0, 0, 0, 0.28); border: 1px solid rgba(255, 255, 255, 0.10); border-radius: 9px; }}
             QPushButton {{ border: none; border-radius: 6px; padding: 4px 12px; color: {T.MUTED.name()};
                            background: transparent; font-size: 12px; }}
             QPushButton:checked {{ background: {T.BORDER.name()}; color: {T.TEXT.name()}; }}

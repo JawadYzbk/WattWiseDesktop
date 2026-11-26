@@ -7,4 +7,4 @@ server for extra pages (history, devices) on demand.
 
 # Bumping this (and adding a CHANGELOG.md entry) publishes a release on GitHub;
 # installed copies update themselves to it.
-__version__ = "1.0.0"
+__version__ = "1.0.1"

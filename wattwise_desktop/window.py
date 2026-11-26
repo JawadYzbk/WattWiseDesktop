@@ -58,6 +58,15 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(T.APP_NAME)
         self.setWindowIcon(QIcon(T.asset("wattwise.ico")))
         self.resize(1180, 860)
+        self._glass = False
+        self._settle = QTimer(self)
+        self._settle.setSingleShot(True)
+        self._settle.setInterval(250)
+        self._settle.timeout.connect(self._settled)
+        if win11.transparency_enabled():
+            # Must be set before the native window exists; surfaces stay solid
+            # (Root/Page backgrounds) until the acrylic is confirmed in showEvent.
+            self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setMinimumSize(QSize(860, 600))
 
         root = QWidget()
@@ -94,7 +103,7 @@ class MainWindow(QMainWindow):
         nav = QFrame()
         nav.setObjectName("NavBar")
         nav.setFixedWidth(232)
-        nav.setStyleSheet(f"QFrame#NavBar {{ border-right: 1px solid {T.BORDER.name()}; }}")
+        nav.setStyleSheet("QFrame#NavBar { border-right: 1px solid rgba(255, 255, 255, 0.08); }")
         lay = QVBoxLayout(nav)
         lay.setContentsMargins(14, 18, 14, 18)
         lay.setSpacing(4)
@@ -181,6 +190,31 @@ class MainWindow(QMainWindow):
     def showEvent(self, e):
         super().showEvent(e)
         win11.style_window(self)
+        if self.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground) and not self._glass:
+            self._glass = win11.acrylic(self, T.GLASS_TINT)
+            if self._glass:
+                self.setStyleSheet(T.GLASS_STYLESHEET)
+
+    # Accent acrylic lags while a window is dragged or resized: use a plain blur
+    # while it moves and restore the acrylic shortly after it stops.
+    def _moving(self):
+        if not self._glass:
+            return
+        if not self._settle.isActive():
+            win11.acrylic(self, T.GLASS_TINT, moving=True)
+        self._settle.start()
+
+    def _settled(self):
+        if self._glass:
+            win11.acrylic(self, T.GLASS_TINT)
+
+    def moveEvent(self, e):
+        super().moveEvent(e)
+        self._moving()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._moving()
 
     def closeEvent(self, e):
         if self.quit_on_close:

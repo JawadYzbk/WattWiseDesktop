@@ -42,7 +42,7 @@ class Chip(QLabel):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setTextFormat(Qt.TextFormat.RichText)
-        self.setStyleSheet(f"background: {T.INSET.name()}; border: 1px solid {T.BORDER.name()};"
+        self.setStyleSheet("background: rgba(0, 0, 0, 0.28); border: 1px solid rgba(255, 255, 255, 0.10);"
                            f" border-radius: 12px; padding: 4px 11px; color: #d4d4d8; font-size: 12px;")
 
 

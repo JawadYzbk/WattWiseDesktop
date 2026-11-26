@@ -59,7 +59,7 @@ class _CompositionData(ctypes.Structure):
     _fields_ = [("Attribute", ctypes.c_int), ("Data", ctypes.c_void_p), ("SizeOfData", ctypes.c_size_t)]
 
 
-def acrylic(widget, rgba=(18, 18, 24, 0xB0)):
+def acrylic(widget, rgba=(18, 18, 24, 0xB0), moving=False):
     """Blurred acrylic behind a frameless, translucent popup (as Windows 11 flyouts).
 
     Uses the accent policy rather than DWM's Mica/acrylic backdrop types: those
@@ -73,7 +73,11 @@ def acrylic(widget, rgba=(18, 18, 24, 0xB0)):
         _set(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, 1)
         _set(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND)
         r, g, b, a = rgba
-        accent = _Accent(4, 2, (a << 24) | (b << 16) | (g << 8) | r, 0)  # 4 = acrylic blur behind
+        # 4 = acrylic blur behind; 3 = plain blur (cheap, used while a window moves)
+        state = 3 if moving else 4
+        if moving:
+            a = min(255, a + 0x20)
+        accent = _Accent(state, 2, (a << 24) | (b << 16) | (g << 8) | r, 0)
         data = _CompositionData(19, ctypes.cast(ctypes.byref(accent), ctypes.c_void_p),
                                 ctypes.sizeof(accent))  # 19 = WCA_ACCENT_POLICY
         return bool(ctypes.windll.user32.SetWindowCompositionAttribute(

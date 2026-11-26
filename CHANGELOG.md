@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.2
+
+- The title bar is now part of the glass: the whole window is one sheet of Windows' native acrylic, with the standard minimize, maximize and close buttons.
+- No more flicker while dragging or resizing the window: the blur is drawn by Windows itself.
+- Drag the window from the top strip, double-click it to maximize, and hover the maximize button for snap layouts.
+
 ## 1.0.1
 
 - The main window now has the same blurred acrylic background as the tray flyout, with translucent cards. It stays solid when Windows transparency effects are off.

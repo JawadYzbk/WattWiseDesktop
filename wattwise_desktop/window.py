@@ -1,7 +1,8 @@
 """The WattWise main window: navigation pane + Overview / History / Settings."""
-from PyQt6.QtCore import QSize, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QPoint, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QFont, QIcon, QPixmap
-from PyQt6.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QLabel, QMainWindow, QPushButton,
+from PyQt6.QtWidgets import (QAbstractButton, QAbstractSlider, QAbstractSpinBox, QButtonGroup, QComboBox,
+                             QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton,
                              QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 
 from . import __version__, fmt, win11
@@ -25,6 +26,7 @@ class _PageFrame(QWidget):
         holder = QWidget()
         holder.setObjectName("Page")
         col = QVBoxLayout(holder)
+        self.col = col
         col.setContentsMargins(32, 24, 32, 32)
         col.setSpacing(18)
         head = QHBoxLayout()
@@ -50,6 +52,8 @@ class MainWindow(QMainWindow):
     update_check_requested = pyqtSignal()
 
     PAGES = (("home", "Overview"), ("history", "History"), ("settings", "Settings"))
+    CAPTION_H = 40  # top strip that drags the window (glass mode, no native title bar)
+    _INTERACTIVE = (QAbstractButton, QLineEdit, QComboBox, QAbstractSlider, QAbstractSpinBox)
 
     def __init__(self, store, cfg, backend, quit_on_close=False):
         super().__init__()
@@ -59,13 +63,11 @@ class MainWindow(QMainWindow):
         self.setWindowIcon(QIcon(T.asset("wattwise.ico")))
         self.resize(1180, 860)
         self._glass = False
-        self._settle = QTimer(self)
-        self._settle.setSingleShot(True)
-        self._settle.setInterval(250)
-        self._settle.timeout.connect(self._settled)
-        if win11.transparency_enabled():
-            # Must be set before the native window exists; surfaces stay solid
-            # (Root/Page backgrounds) until the acrylic is confirmed in showEvent.
+        # Glass mode: the window draws over the title bar on native acrylic. Decided
+        # before the native window exists (WM_NCCALCSIZE arrives during creation);
+        # surfaces stay solid until showEvent confirms the backdrop.
+        self._frameless = win11.transparency_enabled()
+        if self._frameless:
             self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setMinimumSize(QSize(860, 600))
 
@@ -75,8 +77,16 @@ class MainWindow(QMainWindow):
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(0)
         row.addWidget(self._nav())
+        right = QVBoxLayout()
+        right.setContentsMargins(0, 0, 0, 0)
+        right.setSpacing(0)
+        self.caption_space = QWidget()  # keeps page headers clear of the caption buttons
+        self.caption_space.setFixedHeight(self.CAPTION_H - 6)
+        self.caption_space.setVisible(self._frameless)
+        right.addWidget(self.caption_space)
         self.stack = QStackedWidget()
-        row.addWidget(self.stack, 1)
+        right.addWidget(self.stack, 1)
+        row.addLayout(right, 1)
         self.setCentralWidget(root)
 
         from .history import HistoryPage
@@ -89,6 +99,8 @@ class MainWindow(QMainWindow):
         self.frames = []
         for (key, title), page in zip(self.PAGES, (self.overview, self.history, self.settings)):
             frame = _PageFrame(title, page, self._refresh)
+            if self._frameless:
+                frame.col.setContentsMargins(32, 4, 32, 32)
             self.frames.append(frame)
             self.stack.addWidget(frame)
 
@@ -189,32 +201,61 @@ class MainWindow(QMainWindow):
     # -- window behaviour --
     def showEvent(self, e):
         super().showEvent(e)
-        win11.style_window(self)
-        if self.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground) and not self._glass:
-            self._glass = win11.acrylic(self, T.GLASS_TINT)
-            if self._glass:
-                self.setStyleSheet(T.GLASS_STYLESHEET)
-
-    # Accent acrylic lags while a window is dragged or resized: use a plain blur
-    # while it moves and restore the acrylic shortly after it stops.
-    def _moving(self):
-        if not self._glass:
+        if not self._frameless:
+            win11.style_window(self)
             return
-        if not self._settle.isActive():
-            win11.acrylic(self, T.GLASS_TINT, moving=True)
-        self._settle.start()
-
-    def _settled(self):
         if self._glass:
-            win11.acrylic(self, T.GLASS_TINT)
+            return
+        hwnd = int(self.winId())
+        self._glass = win11.glass_frame(hwnd) or win11.acrylic(self, T.GLASS_TINT)
+        if self._glass:
+            self.setStyleSheet(T.GLASS_STYLESHEET)
+        else:  # no backdrop available: back to the normal title bar, solid surfaces
+            self._frameless = False
+            self.caption_space.hide()
+            for f in self.frames:
+                f.col.setContentsMargins(32, 24, 32, 32)
+            win11.refresh_frame(hwnd)
+            win11.style_window(self)
 
-    def moveEvent(self, e):
-        super().moveEvent(e)
-        self._moving()
+    def nativeEvent(self, event_type, message):
+        # See win11.native_msg: use msg.hWnd, never winId() or super().nativeEvent here.
+        if not self._frameless or bytes(event_type) != b"windows_generic_MSG":
+            return False, 0
+        msg = win11.native_msg(message)
+        if msg.message == 0x0083 and msg.wParam:  # WM_NCCALCSIZE: client covers the title bar
+            return True, win11.calc_client(msg)
+        if not self._glass:
+            return False, 0
+        handled = win11.dwm_hit(msg)  # caption buttons drawn by Windows
+        if handled is not None:
+            return True, handled
+        if msg.message == 0x0084:  # WM_NCHITTEST
+            hit = win11.caption_button_hit(msg) or self._hit_test(msg.hWnd, win11.client_point(msg))
+            if hit:
+                return True, hit
+        return False, 0
 
-    def resizeEvent(self, e):
-        super().resizeEvent(e)
-        self._moving()
+    def _hit_test(self, hwnd, phys):
+        """Top edge resizes, the caption strip drags; everything else is normal client."""
+        dpr = max(self.devicePixelRatioF(), 1.0)
+        local = QPoint(int(phys[0] / dpr), int(phys[1] / dpr))
+        if not win11.is_maximized(hwnd):
+            edge = win11.top_resize_border(hwnd) / dpr
+            if local.y() < edge:
+                if local.x() < edge * 2:
+                    return 13  # HTTOPLEFT
+                if local.x() > self.width() - edge * 2:
+                    return 14  # HTTOPRIGHT
+                return 12  # HTTOP
+        if local.y() < self.CAPTION_H:
+            w = self.childAt(local)
+            while w is not None and w is not self:
+                if isinstance(w, self._INTERACTIVE):
+                    return 0
+                w = w.parentWidget()
+            return 2  # HTCAPTION: drag, double-click to maximize, snap
+        return 0
 
     def closeEvent(self, e):
         if self.quit_on_close:

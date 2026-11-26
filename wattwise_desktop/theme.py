@@ -57,10 +57,11 @@ def display_font(px, weight=QFont.Weight.DemiBold):
 
 # Window surfaces over the acrylic blur (MainWindow applies this on top of
 # STYLESHEET when the blur is on): translucent instead of solid.
-GLASS_TINT = (14, 14, 18, 0xC8)  # accent tint behind the window (r, g, b, alpha)
+GLASS_TINT = (14, 14, 18, 0x60)  # accent tint, only if the native acrylic is unavailable
 GLASS_STYLESHEET = """
-QWidget#Root, QWidget#Page { background: transparent; }
-QFrame#NavBar { background: rgba(0, 0, 0, 0.18); }
+QWidget#Root { background: rgba(14, 14, 18, 0.55); }
+QWidget#Page { background: transparent; }
+QFrame#NavBar { background: rgba(0, 0, 0, 0.14); }
 QFrame#Panel {
     background: rgba(255, 255, 255, 0.045);
     border: 1px solid rgba(255, 255, 255, 0.09);

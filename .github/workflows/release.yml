@@ -1,0 +1,61 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    name: Windows app
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller==6.21.0
+
+      - name: Read version
+        id: v
+        shell: bash
+        run: |
+          ver=$(python tool/version.py)
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+          if gh release view "v$ver" >/dev/null 2>&1; then echo "new=false" >> "$GITHUB_OUTPUT"; else echo "new=true" >> "$GITHUB_OUTPUT"; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Build WattWise.exe
+        run: python -m PyInstaller WattWise.spec --noconfirm
+
+      - name: Package
+        shell: pwsh
+        run: |
+          if (-not (Test-Path dist/WattWise/WattWise.exe)) { throw "WattWise.exe was not built" }
+          Compress-Archive -Path dist/WattWise -DestinationPath WattWise-win64.zip
+          "{0:N1} MB" -f ((Get-Item WattWise-win64.zip).Length / 1MB)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WattWise-win64
+          path: WattWise-win64.zip
+
+      - name: Publish release
+        if: steps.v.outputs.new == 'true' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver=${{ steps.v.outputs.version }}
+          python tool/release_notes.py "$ver" > notes.md
+          gh release create "v$ver" WattWise-win64.zip --title "WattWise for Windows v$ver" --notes-file notes.md

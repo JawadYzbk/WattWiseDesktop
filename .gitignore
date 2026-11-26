@@ -1,0 +1,19 @@
+# Allowlist: this folder also holds private files (tray_config.json has the
+# account password, logs, backups, the backend). Only the files below are tracked.
+/*
+!/.gitignore
+!/.github/
+!/tool/
+!/tray_app.py
+!/grid_buckets.py
+!/wattwise_desktop/
+!/WattWise.spec
+!/requirements.txt
+!/README.md
+!/CHANGELOG.md
+!/LICENSE
+
+__pycache__/
+*.pyc
+*.json
+*.log

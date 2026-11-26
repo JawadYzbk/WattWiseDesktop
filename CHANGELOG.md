@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.3
+
+- Updates still arrive when GitHub's API limit is reached (common on a VPN or shared connection): WattWise falls back to the normal release page.
+
 ## 1.0.2
 
 - The title bar is now part of the glass: the whole window is one sheet of Windows' native acrylic, with the standard minimize, maximize and close buttons.

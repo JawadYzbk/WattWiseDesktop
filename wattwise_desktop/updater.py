@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -58,10 +59,29 @@ def _get(url, timeout=20):
     return urllib.request.urlopen(req, timeout=timeout)
 
 
+def _latest_from_web():
+    """Fallback when the API is rate-limited (60 calls/hour per IP, easily hit on a
+    VPN or shared connection): github.com/<repo>/releases/latest redirects to the
+    newest tag, and release files have a fixed download URL. No size or checksum
+    then; the zip is still tested and must contain WattWise.exe."""
+    with _get(f"https://github.com/{REPO}/releases/latest") as r:
+        final = r.geturl()
+    tag = final.rstrip("/").rsplit("/", 1)[-1]
+    if "/releases/tag/" not in final or not tag:
+        return None
+    return {"version": tag, "url": f"https://github.com/{REPO}/releases/download/{tag}/{ASSET_NAME}",
+            "size": 0, "sha256": None}
+
+
 def latest_release():
     """{"version", "url", "size", "sha256"} of the newest release with our zip, or None."""
-    with _get(LATEST_URL) as r:
-        rel = json.loads(r.read().decode("utf-8"))
+    try:
+        with _get(LATEST_URL) as r:
+            rel = json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        if e.code in (403, 429) and "WATTWISE_UPDATE_URL" not in os.environ:
+            return _latest_from_web()
+        raise
     if rel.get("draft") or rel.get("prerelease"):
         return None
     for a in rel.get("assets") or []:

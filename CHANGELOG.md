@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.4
+
+- Mark the hours you ran the generator, so they stop counting as mains power. Right-click the tray icon and pick "Generator time…" to mark a range, undo a mark, or see what you have marked already.
+- Marked hours show in their own colour in the grid history, and the "last 24 hours" figure now counts only real mains power, with the generator time noted beside it.
+- The grid forecast no longer learns from generator runs, so it predicts when mains power actually returns.
+
 ## 1.0.3
 
 - Updates still arrive when GitHub's API limit is reached (common on a VPN or shared connection): WattWise falls back to the normal release page.

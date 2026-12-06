@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.5
+
+- Fixed: "Generator time…" did nothing in 1.0.4. The window never opened, so there was no way to mark a generator run at all.
+- Marking is now a single click. **Mark generator…** in the Grid power panel (or the tray menu) lists each stretch of grid-on time and turns a whole run into a generator run in one click -- click it again to take it back. A custom range is still there for a run that was only partly the genset.
+- Generator time now shows in yellow in the window's grid charts too, not just the tray popup, and the "Today" and "Last 24 hours" figures count mains power only, with the generator hours noted underneath.
+
 ## 1.0.4
 
 - Mark the hours you ran the generator, so they stop counting as mains power. Right-click the tray icon and pick "Generator time…" to mark a range, undo a mark, or see what you have marked already.

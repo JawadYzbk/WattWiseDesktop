@@ -22,6 +22,7 @@ LOAD = QColor("#a78bfa")
 GRID = QColor("#38bdf8")
 GRID_ON = QColor("#38bdf8")
 GRID_OFF = QColor("#5b2a30")
+GENERATOR = QColor("#facc15")  # grid-on time the user marked as a genset run
 NO_DATA = QColor("#27272a")
 
 

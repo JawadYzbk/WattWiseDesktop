@@ -19,7 +19,13 @@ def mix(a, b, t):
 
 def cell_color(bucket):
     f = grid_buckets.on_fraction(bucket)
-    return T.NO_DATA if f is None else mix(T.GRID_OFF, T.GRID_ON, f)
+    if f is None:
+        return T.NO_DATA
+    # Pull the cell toward the generator colour by however much of the hour was a
+    # genset run, so marked time never reads as utility ("gov") power.
+    base = mix(T.GRID_OFF, T.GRID_ON, f)
+    gen = grid_buckets.generator_fraction(bucket) or 0.0
+    return base if gen <= 0 else mix(base, T.GENERATOR, gen)
 
 
 class _Chart(QWidget):
@@ -230,12 +236,14 @@ class GridDayChart(_Chart):
             self.text(p, QRectF(0, gy - 8, 28, 16), f"{m}m", 11, T.FAINT, Qt.AlignmentFlag.AlignRight)
         for i, b in enumerate(self.buckets):
             on, off = b["on"] / 60, b["off"] / 60
+            gen = b.get("generator", 0.0) / 60
             elapsed = 60 if i < n - 1 else max(0, min(60, (now - b["start"]).total_seconds() / 60))
             none = max(0.0, elapsed - on - off)
             bx = area.left() + i * bw + 1.5
             w = bw - 3
             yb = area.bottom()
-            for minutes, color in ((on, T.GRID_ON), (off, T.GRID_OFF), (none, T.NO_DATA)):
+            for minutes, color in ((max(0.0, on - gen), T.GRID_ON), (gen, T.GENERATOR),
+                                   (off, T.GRID_OFF), (none, T.NO_DATA)):
                 if minutes <= 0:
                     continue
                 h = area.height() * minutes / 60

@@ -76,8 +76,11 @@ def describe_hour(bucket):
     rng = f"{start:%H:%M}–{start + timedelta(hours=1):%H:%M}"
     if grid_buckets.on_fraction(bucket) is None:
         return f"{rng} · no data"
-    on, off = round(bucket["on"] / 60), round(bucket["off"] / 60)
-    return f"{rng} · {on} min on" + (f", {off} min off" if off else "")
+    gen = round(bucket.get("generator", 0.0) / 60)
+    on, off = round(grid_buckets.utility_on(bucket) / 60), round(bucket["off"] / 60)
+    return (f"{rng} · {on} min grid"
+            + (f", {gen} min generator" if gen else "")
+            + (f", {off} min off" if off else ""))
 
 
 def count_outages(segments, since):

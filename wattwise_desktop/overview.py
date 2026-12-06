@@ -1,9 +1,10 @@
 """Overview screen: same content and order as the phone app's Overview."""
 from datetime import timedelta
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QFont
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QStackedWidget, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QPushButton, QStackedWidget,
+                             QVBoxLayout, QWidget)
 
 import grid_buckets
 
@@ -186,6 +187,8 @@ def charts_progress():
 
 
 class OverviewPage(QWidget):
+    mark_generator = pyqtSignal()
+
     def __init__(self, store, parent=None):
         super().__init__(parent)
         self.store = store
@@ -241,7 +244,18 @@ class OverviewPage(QWidget):
         lay.addWidget(power)
 
         # Grid history
-        grid_panel = Panel("Grid power", _legend([("Grid on", T.GRID_ON), ("Grid off", T.GRID_OFF), ("No data", T.NO_DATA)]))
+        grid_actions = QWidget()
+        ga = QHBoxLayout(grid_actions)
+        ga.setContentsMargins(0, 0, 0, 0)
+        ga.setSpacing(14)
+        ga.addWidget(_legend([("Grid on", T.GRID_ON), ("Generator", T.GENERATOR),
+                              ("Grid off", T.GRID_OFF), ("No data", T.NO_DATA)]))
+        mark_button = QPushButton("Mark generator…")
+        mark_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        mark_button.setToolTip("Say which grid-on runs were really the generator")
+        mark_button.clicked.connect(self.mark_generator)
+        ga.addWidget(mark_button)
+        grid_panel = Panel("Grid power", grid_actions)
         self.grid_stack = QStackedWidget()
         self.grid_msg = _placeholder("Loading grid history…")
         gv = QWidget()
@@ -344,8 +358,16 @@ class OverviewPage(QWidget):
             week = grid_buckets.last_7_days(segs)
             with_data = [r for r in week if any(grid_buckets.on_fraction(b) is not None for b in r)]
             avg = sum(grid_buckets.total_on_hours(r) for r in with_data) / len(with_data) if with_data else 0
-            self.f_today.set(fmt.hours(grid_buckets.total_on_hours(week[-1])))
-            self.f_24h.set(fmt.hours(grid_buckets.total_on_hours(day)))
+            gen_today = grid_buckets.total_generator_hours(week[-1])
+            gen_day = grid_buckets.total_generator_hours(day)
+            self.f_today.set(
+                fmt.hours(grid_buckets.total_on_hours(week[-1]) - gen_today),
+                f"+ {fmt.hours(gen_today)} generator" if gen_today > 0 else None,
+                T.GENERATOR)
+            self.f_24h.set(
+                fmt.hours(grid_buckets.total_on_hours(day) - gen_day),
+                f"+ {fmt.hours(gen_day)} generator" if gen_day > 0 else None,
+                T.GENERATOR)
             self.f_avg.set(fmt.hours(avg))
             self.f_cuts.set(str(fmt.count_outages(segs, now - timedelta(hours=24))))
             self.day.set_buckets(day)

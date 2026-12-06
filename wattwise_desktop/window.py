@@ -50,6 +50,7 @@ class MainWindow(QMainWindow):
     refresh_requested = pyqtSignal()
     settings_changed = pyqtSignal(dict)
     update_check_requested = pyqtSignal()
+    mark_generator_requested = pyqtSignal()
 
     PAGES = (("home", "Overview"), ("history", "History"), ("settings", "Settings"))
     CAPTION_H = 40  # top strip that drags the window (glass mode, no native title bar)
@@ -96,6 +97,7 @@ class MainWindow(QMainWindow):
         self.settings = SettingsPage(store, cfg, backend)
         self.settings.changed.connect(self.settings_changed)
         self.settings.update_check.connect(self.update_check_requested)
+        self.overview.mark_generator.connect(self.mark_generator_requested)
         self.frames = []
         for (key, title), page in zip(self.PAGES, (self.overview, self.history, self.settings)):
             frame = _PageFrame(title, page, self._refresh)

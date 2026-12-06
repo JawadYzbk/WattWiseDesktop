@@ -580,6 +580,7 @@ class ShineTrayApp(QObject):
         self.window.settings_changed.connect(self.apply_settings)
         self.window.refresh_requested.connect(lambda: self.worker.request_extras())
         self.window.update_check_requested.connect(lambda: self.check_updates(manual=True))
+        self.window.mark_generator_requested.connect(self.show_generator_dialog)
 
         self.tray = QSystemTrayIcon(self._create_tray_icon("#64748b"), self.app)
         self.tray.setToolTip("WattWise: starting…")
@@ -595,7 +596,7 @@ class ShineTrayApp(QObject):
         open_dash.setFont(f)
         open_dash.triggered.connect(self.open_dashboard)
 
-        generator = menu.addAction("Generator time…")
+        generator = menu.addAction("Mark generator time…")
         generator.triggered.connect(self.show_generator_dialog)
 
         settings = menu.addAction("Settings")
@@ -971,14 +972,21 @@ class ShineTrayApp(QObject):
 
     def show_generator_dialog(self):
         """Mark grid-on time that was really the generator, not utility power."""
+        self.popup.hide()
+        api_url = get_full_api_url(self.config["api_ip"], self.config.get("api_port", ""))
         token = self.config.get("token")
+        if not token and self.config.get("username") and self.config.get("password"):
+            # The poller signs in for us, but it may not have run yet.
+            token = self.worker._login_silent(
+                api_url, self.config["username"], self.config["password"])
+            if token:
+                self.config["token"] = token
         if not token:
             QMessageBox.information(
-                self, "Generator time",
+                self.window, "Generator time",
                 "Sign in first: open Settings and save your WattWise credentials.")
             return
-        api_url = get_full_api_url(self.config["api_ip"], self.config.get("api_port", ""))
-        GeneratorDialog(api_url, token, self).exec()
+        GeneratorDialog(api_url, token, self.window).exec()
         self.worker.request_extras()
 
     def show_settings(self):

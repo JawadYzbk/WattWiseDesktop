@@ -25,6 +25,7 @@ C_VIOLET = QColor("#a78bfa")
 C_AMBER = QColor("#fbbf24")
 C_RED = QColor("#f87171")
 C_GRID_ON = QColor("#38bdf8")
+C_GENERATOR = QColor("#facc15")  # grid-on time the user marked as a genset run
 C_GRID_OFF = QColor("#6b2d35")
 C_NODATA = QColor(255, 255, 255, 18)
 
@@ -40,7 +41,13 @@ def _mix(a, b, t):
 
 def _grid_cell_color(bucket):
     frac = grid_buckets.on_fraction(bucket)
-    return C_NODATA if frac is None else _mix(C_GRID_OFF, C_GRID_ON, frac)
+    if frac is None:
+        return C_NODATA
+    # Blend off -> grid as before, then pull towards the generator colour for the share
+    # of the hour that was a genset run, so a marked hour never reads as utility power.
+    base = _mix(C_GRID_OFF, C_GRID_ON, frac)
+    gen = grid_buckets.generator_fraction(bucket) or 0.0
+    return base if gen <= 0 else _mix(base, C_GENERATOR, gen)
 
 
 def _fmt_int(value):
@@ -227,7 +234,10 @@ class StatusPopup(QWidget):
         title = f"{day_name + ' ' if day_name else ''}{start:%H:%M}–{end:%H:%M}"
         if grid_buckets.on_fraction(bucket) is None:
             return [(title, None), ("No data", QColor(255, 255, 255, 80))]
-        lines = [(title, None), (f"Grid on: {round(bucket['on'] / 60)} min", C_GRID_ON)]
+        lines = [(title, None),
+                 (f"Grid on: {round(grid_buckets.utility_on(bucket) / 60)} min", C_GRID_ON)]
+        if bucket.get("generator", 0.0) >= 60:
+            lines.append((f"Generator: {round(bucket['generator'] / 60)} min", C_GENERATOR))
         if bucket["off"] >= 60:
             lines.append((f"Grid off: {round(bucket['off'] / 60)} min", C_GRID_OFF.lighter(170)))
         return lines
@@ -419,8 +429,13 @@ class StatusPopup(QWidget):
             return y + 56 + pad
 
         day = grid_buckets.last_24_hours(segments)
+        gen_hours = grid_buckets.total_generator_hours(day)
+        # Utility hours only: a generator run is not the grid being on.
+        on_text = _fmt_hours(grid_buckets.total_on_hours(day) - gen_hours) + " on"
+        if gen_hours * 3600 >= 60:
+            on_text += f" · {_fmt_hours(gen_hours)} gen"
         self._label(p, pad, y, "Grid · last 24 hours")
-        self._text(p, pad, y - 2, f"{_fmt_hours(grid_buckets.total_on_hours(day))} on", 11, C_TEXT,
+        self._text(p, pad, y - 2, on_text, 11, C_TEXT,
                    QFont.Weight.DemiBold, Qt.AlignmentFlag.AlignRight, inner)
         y += 20
         cw = inner / 24
@@ -468,7 +483,8 @@ class StatusPopup(QWidget):
 
         # Legend
         lx = pad
-        for name, col in (("Grid on", C_GRID_ON), ("Grid off", C_GRID_OFF), ("No data", C_NODATA)):
+        for name, col in (("Grid on", C_GRID_ON), ("Generator", C_GENERATOR),
+                          ("Grid off", C_GRID_OFF), ("No data", C_NODATA)):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(col)
             p.drawRoundedRect(QRectF(lx, y + 3, 10, 10), 2, 2)

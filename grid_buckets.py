@@ -15,21 +15,29 @@ def parse_utc(value):
 def bucket_hours(segments, start, hours):
     """
     Return `hours` buckets starting at `start` (an aware datetime on an hour boundary).
-    Each bucket: {"start": aware datetime, "on": seconds, "off": seconds}.
-    Seconds not counted in on/off had no data.
+    Each bucket: {"start": aware datetime, "on": seconds, "off": seconds,
+    "generator": seconds}. Seconds not counted in on/off had no data.
+
+    "on" stays the total time with AC input; "generator" is the part of it the user
+    marked as a genset run, so on - generator is real utility ("gov") power.
     """
-    buckets = [{"start": start + timedelta(hours=i), "on": 0.0, "off": 0.0} for i in range(hours)]
+    buckets = [{"start": start + timedelta(hours=i), "on": 0.0, "off": 0.0, "generator": 0.0}
+               for i in range(hours)]
     range_end = start + timedelta(hours=hours)
     for seg in segments or []:
         s, e = parse_utc(seg.get("start")), parse_utc(seg.get("end"))
         state = seg.get("state")
         if not s or not e or state not in ("on", "off") or e <= start or s >= range_end:
             continue
+        is_generator = state == "on" and seg.get("source") == "generator"
         s, e = max(s, start), min(e, range_end)
         idx = int((s - start).total_seconds() // 3600)
         while s < e and idx < hours:
             chunk_end = min(e, start + timedelta(hours=idx + 1))
-            buckets[idx][state] += (chunk_end - s).total_seconds()
+            seconds = (chunk_end - s).total_seconds()
+            buckets[idx][state] += seconds
+            if is_generator:
+                buckets[idx]["generator"] += seconds
             s = chunk_end
             idx += 1
     return buckets
@@ -58,5 +66,20 @@ def on_fraction(bucket):
     return None if covered < 60 else bucket["on"] / covered
 
 
+def generator_fraction(bucket):
+    """Share of the covered part of the hour that ran on a generator, or None."""
+    covered = bucket["on"] + bucket["off"]
+    return None if covered < 60 else bucket.get("generator", 0.0) / covered
+
+
+def utility_on(bucket):
+    """Seconds of real utility power in the hour."""
+    return max(0.0, bucket["on"] - bucket.get("generator", 0.0))
+
+
 def total_on_hours(buckets):
     return sum(b["on"] for b in buckets) / 3600.0
+
+
+def total_generator_hours(buckets):
+    return sum(b.get("generator", 0.0) for b in buckets) / 3600.0

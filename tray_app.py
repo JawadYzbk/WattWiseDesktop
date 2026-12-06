@@ -27,6 +27,7 @@ from wattwise_desktop import updater as ww_updater
 from wattwise_desktop.store import Store
 from wattwise_desktop.window import MainWindow
 from wattwise_desktop.popup import StatusPopup, C_GRID_ON, _fmt_int
+from wattwise_desktop.generator_dialog import GeneratorDialog
 
 SINGLE_INSTANCE_KEY = "WattWiseDesktop"
 
@@ -594,6 +595,9 @@ class ShineTrayApp(QObject):
         open_dash.setFont(f)
         open_dash.triggered.connect(self.open_dashboard)
 
+        generator = menu.addAction("Generator time…")
+        generator.triggered.connect(self.show_generator_dialog)
+
         settings = menu.addAction("Settings")
         settings.triggered.connect(self.show_settings)
         self.update_action = menu.addAction("Check for updates")
@@ -964,6 +968,18 @@ class ShineTrayApp(QObject):
             self._show_popup()
         elif reason == QSystemTrayIcon.ActivationReason.DoubleClick:
             self.open_dashboard()
+
+    def show_generator_dialog(self):
+        """Mark grid-on time that was really the generator, not utility power."""
+        token = self.config.get("token")
+        if not token:
+            QMessageBox.information(
+                self, "Generator time",
+                "Sign in first: open Settings and save your WattWise credentials.")
+            return
+        api_url = get_full_api_url(self.config["api_ip"], self.config.get("api_port", ""))
+        GeneratorDialog(api_url, token, self).exec()
+        self.worker.request_extras()
 
     def show_settings(self):
         self.popup.hide()
